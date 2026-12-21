@@ -943,6 +943,33 @@ function drawPanel(ctx, W, H, s, time) {
   ctx.arc(tx, cy + 36 * ui - th, 10 * ui, 0, Math.PI * 2);
   ctx.fill();
 
+  // Fuel gauge beside the throttle: a lit vertical tank with its percentage
+  // underneath, turning to a flashing red warning under a quarter tank.
+  const fuelPct = Math.max(0, Math.min(100, s.fuel ?? 100));
+  const fuelLow = fuelPct < 25;
+  const fuelBlink = fuelLow && (time % 0.6) < 0.38;
+  const fx = tx - 58 * ui;
+  ctx.fillStyle = fuelBlink ? '#ff5040' : 'rgba(232,221,196,0.8)';
+  ctx.font = `700 ${11 * ui}px system-ui, sans-serif`;
+  ctx.fillText('FUEL', fx, cy - 44 * ui);
+  ctx.fillStyle = '#0e1013';
+  ctx.beginPath();
+  ctx.roundRect(fx - 11 * ui, cy - 36 * ui, 22 * ui, 64 * ui, 5 * ui);
+  ctx.fill();
+  ctx.strokeStyle = fuelBlink ? '#ff5040' : 'rgba(232,221,196,0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  const fuelH = 58 * ui * (fuelPct / 100);
+  ctx.fillStyle = fuelLow ? (fuelBlink ? '#ff5040' : '#8a2a22') : '#5fd97a';
+  if (fuelH > 1) {
+    ctx.beginPath();
+    ctx.roundRect(fx - 8 * ui, cy + 25 * ui - fuelH, 16 * ui, fuelH, 3 * ui);
+    ctx.fill();
+  }
+  ctx.fillStyle = fuelBlink ? '#ff5040' : '#ffe9c4';
+  ctx.font = `800 ${13 * ui}px system-ui, sans-serif`;
+  ctx.fillText(`${Math.round(fuelPct)}%`, fx, cy + 43 * ui);
+
   const lamp = (x, label, on, colour) => {
     ctx.beginPath();
     ctx.arc(x, cy - 26 * ui, 9 * ui, 0, Math.PI * 2);
@@ -1040,6 +1067,7 @@ function drawHUD(ctx, W, H, s, time) {
     for (let d = -4; d <= 4; d++) {
       const v = Math.max(0, Math.round((value + d * step) / step) * step);
       const yy = y + h / 2 - (v - value) * (h / (step * 7));
+      if (yy < y + 15 * ui || yy > y + h - 11 * ui) continue;
       ctx.fillStyle = 'rgba(255,240,214,0.85)';
       ctx.fillText(String(v), x + 37 * ui, yy + 4 * ui);
       ctx.strokeStyle = 'rgba(255,240,214,0.5)';
@@ -1063,9 +1091,18 @@ function drawHUD(ctx, W, H, s, time) {
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 ${17 * ui}px system-ui, sans-serif`;
     ctx.fillText(String(Math.round(value)), x + 37 * ui, y + h / 2 + 6 * ui);
-    ctx.fillStyle = 'rgba(255,233,196,0.9)';
-    ctx.font = `700 ${11 * ui}px system-ui, sans-serif`;
-    ctx.fillText(label, x + 37 * ui, y - 8 * ui);
+    // Label on its own dark pill above the tape, clear of the top tick, so
+    // KNOTS and ALT FT stay whole against sky, sea or fields alike.
+    ctx.beginPath();
+    ctx.roundRect(x + 7 * ui, y - 26 * ui, 60 * ui, 19 * ui, 6 * ui);
+    ctx.fillStyle = 'rgba(10,14,20,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9c4';
+    ctx.font = `700 ${11.5 * ui}px system-ui, sans-serif`;
+    ctx.fillText(label, x + 37 * ui, y - 12 * ui);
   };
   tape(18 * ui, knots, 10, 'KNOTS', '#ffb84d');
   tape(W - 92 * ui, feet, 100, 'ALT FT', '#8fd0ff');
@@ -1090,10 +1127,15 @@ function drawHUD(ctx, W, H, s, time) {
   tapeBox(ctx, W - 214 * ui, 14 * ui, 196 * ui, 76 * ui);
   ctx.fillStyle = '#ffe9c4';
   ctx.font = `700 ${12 * ui}px system-ui, sans-serif`;
-  ctx.fillText(s.ring < RINGS.length ? `NEXT · RING ${s.ring + 1}` : 'NEXT · RUNWAY 18', W - 200 * ui, 36 * ui);
+  // Once the flight is over there is no next target and no distance to it.
+  const targetLabel = s.outcome
+    ? (s.outcome === 'landed' ? 'LANDED · RUNWAY 18' : 'FLIGHT OVER')
+    : (s.ring < RINGS.length ? `NEXT · RING ${s.ring + 1}` : 'NEXT · RUNWAY 18');
+  ctx.fillText(targetLabel, W - 200 * ui, 36 * ui);
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${21 * ui}px system-ui, sans-serif`;
-  ctx.fillText(dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`, W - 200 * ui, 64 * ui);
+  const distText = s.outcome ? '—' : (dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`);
+  ctx.fillText(distText, W - 200 * ui, 64 * ui);
   ctx.textAlign = 'center';
 
   // Centre reticle and target direction arrow.
@@ -1113,6 +1155,7 @@ function drawHUD(ctx, W, H, s, time) {
   ctx.lineTo(cx, cy - 20 * ui);
   ctx.stroke();
   const bearing = Math.atan2(target.x - s.x, target.z - s.z);
+  if (!s.outcome) {
   const rel = wrapAngle(bearing - s.heading);
   const elev = Math.atan2(target.y - s.y, Math.hypot(target.x - s.x, target.z - s.z));
   const ax = cx + clamp(Math.sin(rel) * 190, -230, 230) * ui;
@@ -1131,6 +1174,7 @@ function drawHUD(ctx, W, H, s, time) {
   ctx.shadowBlur = 10;
   ctx.fill();
   ctx.restore();
+  }
 
   // Warnings and the message banner.
   const ground = Math.max(heightAt(s.x, s.z), SEA_LEVEL);
@@ -1140,6 +1184,15 @@ function drawHUD(ctx, W, H, s, time) {
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
     ctx.shadowBlur = 8;
     ctx.fillText('PULL UP', cx, H * 0.3);
+    ctx.shadowBlur = 0;
+  }
+  if (!s.outcome && (s.fuel ?? 100) < 25) {
+    const dry = (s.fuel ?? 100) <= 0;
+    ctx.font = `800 ${21 * ui}px system-ui, sans-serif`;
+    ctx.fillStyle = (time % 0.7) < 0.45 ? '#ff5040' : '#ffd0c8';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 8;
+    ctx.fillText(dry ? 'ENGINE OUT — GLIDE' : 'LOW FUEL', cx, H * 0.3 + 30 * ui);
     ctx.shadowBlur = 0;
   }
   if (s.message && s.time < s.messageUntil) {
@@ -1176,7 +1229,7 @@ function drawTitle(ctx, W, H, best, time) {
   ctx.shadowBlur = 8;
   ctx.font = `600 ${19 * ui}px system-ui, sans-serif`;
   ctx.fillStyle = '#ffe9c4';
-  ctx.fillText('Thread six lantern rings along the coast, then land southbound on runway 18.', W / 2, H * 0.16 + 122 * ui);
+  ctx.fillText('Thread six lantern rings, mind your fuel, then land southbound on runway 18.', W / 2, H * 0.16 + 122 * ui);
   ctx.shadowBlur = 0;
 
   const cardW = 560 * ui;
@@ -1185,7 +1238,9 @@ function drawTitle(ctx, W, H, best, time) {
   const cardY = H * 0.545;
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, 16 * ui);
-  ctx.fillStyle = 'rgba(13,19,29,0.66)';
+  // Nearly opaque: the aeroplane cruises behind this card, and its wing
+  // must never wash out the first line of the controls.
+  ctx.fillStyle = 'rgba(13,19,29,0.92)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,205,130,0.5)';
   ctx.lineWidth = 1.4;
@@ -1201,7 +1256,7 @@ function drawTitle(ctx, W, H, best, time) {
   rows.forEach(([key, what], i) => {
     const y = cardY + 38 * ui + i * 32 * ui;
     ctx.fillStyle = '#ffb84d';
-    ctx.font = `700 ${16.5 * ui}px system-ui, sans-serif`;
+    ctx.font = `700 ${18 * ui}px system-ui, sans-serif`;
     ctx.fillText(key, cardX + 34 * ui, y);
     ctx.fillStyle = '#f4ecd8';
     ctx.font = `600 ${16.5 * ui}px system-ui, sans-serif`;
@@ -1227,7 +1282,7 @@ function drawResults(ctx, W, H, s, best) {
   ctx.fillStyle = 'rgba(12,17,26,0.45)';
   ctx.fillRect(0, 0, W, H);
   const cardW = 520 * ui;
-  const cardH = 452 * ui;
+  const cardH = 482 * ui;
   const x = W / 2 - cardW / 2;
   const y = H / 2 - cardH / 2 - 30 * ui;
   ctx.beginPath();
@@ -1262,6 +1317,7 @@ function drawResults(ctx, W, H, s, best) {
     ['Flight time', fmtTime(s.time)],
     ['Landing quality', landed ? `${Math.round(s.landingQuality * 100)}%` : '—'],
     ['Time bonus', `+${timeBonusFor(s)}`],
+    ['Fuel remaining', `${Math.round(Math.max(0, Math.min(100, s.fuel ?? 100)))}%`],
     ['Final score', String(s.score + timeBonusFor(s))],
   ];
   ctx.font = `600 ${17 * ui}px system-ui, sans-serif`;

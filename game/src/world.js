@@ -101,6 +101,7 @@ export function freshFlight() {
     x: START.x, y: START.y, z: START.z,
     heading: START.heading, pitch: 0, bank: 0,
     speed: START.speed, throttle: 0.72,
+    fuel: 100, fuelLow: false, fuelWarned: false, engineOut: false,
     ring: 0, score: 0, time: 0,
     sink: 0, stalled: false, gear: false,
     message: '', messageUntil: 0, flash: 0,
@@ -135,9 +136,26 @@ export function stepFlight(s, dt, input) {
   s.bank = Math.max(-MAX_BANK, Math.min(MAX_BANK, s.bank));
   s.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, s.pitch));
 
-  // --- throttle and speed ---------------------------------------------------
+  // --- throttle, fuel and speed ---------------------------------------------
+  // Fuel is the discipline of the course: a cruise throttle finishes with
+  // roughly a third of the tank, while holding full throttle burns the tank
+  // dry before the runway, leaving only a glide. Burn grows faster than
+  // throttle, so easing back on the straights genuinely buys range.
   s.throttle = Math.max(0, Math.min(1, s.throttle + input.throttle * dt * 0.55));
-  const thrust = s.throttle * 26;
+  const burnPerSecond = 0.09 + 0.2 * s.throttle + 0.22 * s.throttle * s.throttle;
+  s.fuel = Math.max(0, (s.fuel ?? 100) - burnPerSecond * dt);
+  s.fuelLow = s.fuel < 25;
+  s.engineOut = s.fuel <= 0;
+  if (s.fuelLow && !s.fuelWarned && !s.engineOut) {
+    s.fuelWarned = true;
+    s.message = 'Low fuel — ease the throttle and head for the runway';
+    s.messageUntil = s.time + 3.4;
+  }
+  if (s.engineOut && s.message !== 'Engine out — glide her home') {
+    s.message = 'Engine out — glide her home';
+    s.messageUntil = s.time + 3.4;
+  }
+  const thrust = s.engineOut ? 0 : s.throttle * 26;
   const drag = 0.0042 * s.speed * s.speed + 2.2;
   const gravityAlongPath = -9.81 * Math.sin(s.pitch);
   s.speed += (thrust - drag + gravityAlongPath) * dt;

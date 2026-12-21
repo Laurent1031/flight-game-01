@@ -111,6 +111,7 @@ function titleFlight(t) {
   s.pitch = Math.sin(t * 0.4 + 1.2) * 0.035;
   s.speed = 54;
   s.throttle = 0.7;
+  s.fuel = 100;
   return s;
 }
 
@@ -133,6 +134,7 @@ function stageShot(name) {
     s.bank = -0.07;
     s.speed = 35;
     s.throttle = 0.34;
+    s.fuel = 34;
     s.ring = RINGS.length;
     s.score = 1650;
     s.centreBonus = 2;
@@ -151,6 +153,7 @@ function stageShot(name) {
     s.bank = 0;
     s.speed = 12;
     s.throttle = 0.05;
+    s.fuel = 27;
     s.ring = RINGS.length;
     s.score = 2520;
     s.centreBonus = 3;
@@ -169,6 +172,7 @@ function stageShot(name) {
   s.bank = 0.26;
   s.speed = 56;
   s.throttle = 0.74;
+  s.fuel = 82;
   s.ring = 0;
   s.score = 0;
   s.time = 14;
